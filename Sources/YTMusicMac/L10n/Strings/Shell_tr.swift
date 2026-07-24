@@ -139,6 +139,8 @@ let shellTR: [String: String] = [
     "shell.radio.title": "Radyo",
     "shell.radio.subtitle": "Gerçekten dinlediklerinden kurulan sonsuz istasyonlar",
     "shell.radio.badge": "Radyo",
+    "shell.radio.pin": "Sabitle",
+    "shell.radio.unpin": "Sabitlemeyi kaldır",
     "shell.radio.playSeed": "Sadece bu şarkıyı çal",
     "shell.radio.needsHistory.title": "İstasyonların daha ısınıyor",
     "shell.radio.needsHistory.caption": "Kişisel radyolar dinleme geçmişinden kuruluyor. Dinledikçe burada belirecekler — aşağıdaki türler ve mod'lar şimdiden hazır.",

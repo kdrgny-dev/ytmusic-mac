@@ -125,7 +125,8 @@ struct RadioView: View {
 
 /// One radio row. A section carries either stations (ours, seeded from local
 /// history) or YT's own mix cards, never both.
-private struct RadioSectionRow: View {
+/// Also used by the History page, which shows the same recorded-radio rows.
+struct RadioSectionRow: View {
     let section: NativeShellViewModel.RadioSection
     @ObservedObject var vm: NativeShellViewModel
 
@@ -187,6 +188,7 @@ struct RadioStationTile: View {
         case .artist:    return "person.fill"
         case .discovery: return "sparkles"
         case .track:     return "dot.radiowaves.left.and.right"
+        case .played:    return "clock.arrow.circlepath"
         }
     }
 
@@ -281,8 +283,19 @@ func radioStationContextMenu(_ station: RadioStation,
     Button { vm.startRadio(station) } label: {
         Label(L10n.t("shell.action.startRadio"), systemImage: "dot.radiowaves.left.and.right")
     }
-    Button { vm.playTrack(seedTrack(station)) } label: {
-        Label(L10n.t("shell.radio.playSeed"), systemImage: "music.note")
+    if !station.seedVideoId.isEmpty {
+        Button { vm.playTrack(seedTrack(station)) } label: {
+            Label(L10n.t("shell.radio.playSeed"), systemImage: "music.note")
+        }
+    }
+    // Only a radio that has actually been played has a record to pin.
+    if NativeShellViewModel.listId(for: station) != nil, vm.hasRadioRecord(station) {
+        Divider()
+        let pinned = vm.isRadioPinned(station)
+        Button { vm.toggleRadioPinned(station) } label: {
+            Label(L10n.t(pinned ? "shell.radio.unpin" : "shell.radio.pin"),
+                  systemImage: pinned ? "pin.slash" : "pin")
+        }
     }
 }
 

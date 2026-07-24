@@ -9,6 +9,7 @@ struct RadioStation: Identifiable, Equatable {
         case track       // radio around one song
         case artist      // radio seeded by an artist's biggest song
         case discovery   // today's rotating pick
+        case played      // one the user already listened to, replayed from record
     }
 
     let id: String
@@ -17,6 +18,10 @@ struct RadioStation: Identifiable, Equatable {
     let seedVideoId: String
     let artworkURL: String?
     let kind: Kind
+    /// Set only for a recorded radio that has no seed of ours — YT's own mixes
+    /// replay by loading their playlist id. Everything else builds its list id
+    /// from the seed.
+    var playlistId: String? = nil
 }
 
 /// Turns local listening history into radios and mixes.

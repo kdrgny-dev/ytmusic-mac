@@ -141,6 +141,8 @@ let shellEN: [String: String] = [
     "shell.radio.title": "Radio",
     "shell.radio.subtitle": "Endless stations built from what you actually listen to",
     "shell.radio.badge": "Radio",
+    "shell.radio.pin": "Pin",
+    "shell.radio.unpin": "Unpin",
     "shell.radio.playSeed": "Play just this song",
     "shell.radio.needsHistory.title": "Your stations are still warming up",
     "shell.radio.needsHistory.caption": "Personal radios are built from your listening history. Keep playing and they'll show up here — the genres and moods below work right now.",

@@ -780,6 +780,12 @@ final class NativeShellViewModel: ObservableObject {
         case .song:
             openHomeCard(c) // song branch already starts playback
         case .playlist, .album:
+            // YT's own mixes are playlist cards whose id is a watch-playlist —
+            // that makes them radios, and they belong in the radio record too.
+            if c.id.hasPrefix("RD") || c.id.hasPrefix("VLRD") {
+                recordRadioPlay(listId: c.id, seedVideoId: "", title: c.title,
+                                subtitle: c.subtitle, artwork: c.thumbnailURL)
+            }
             let p = PlaylistSummary(id: c.id, title: c.title, thumbnailURL: c.thumbnailURL)
             openPlaylist(p, autoplay: true)
         case .artist:
@@ -973,8 +979,76 @@ final class NativeShellViewModel: ObservableObject {
         // track ends (handleTrackEnded prefers ownQueue).
         ownQueue.removeAll()
         PrefBridge.shared.armRadioSeedGuard(seedVideoId: t.id)
+        recordRadioPlay(listId: "RDAMVM\(t.id)", seedVideoId: t.id,
+                        title: t.title, subtitle: t.artist, artwork: t.thumbnailURL)
         WebViewHolder.shared.webView?.load(URLRequest(url: url))
         showToast(L10n.t("vm.toast.radioStarting"))
+    }
+
+    /// Replay a radio the user already listened to. YT's own mixes have no seed
+    /// of ours, so they reload by playlist id; ours go back through the normal
+    /// seeded path so the shuffle guard is armed exactly as it was the first time.
+    func startRadio(played: RadioPlay) {
+        guard played.seedVideoId.isEmpty else {
+            startRadio(TrackSummary(id: played.seedVideoId, title: played.title,
+                                    artist: played.subtitle, duration: nil,
+                                    thumbnailURL: played.artworkURL))
+            return
+        }
+        guard let url = URL(string: "https://music.youtube.com/watch?list=\(played.listId)")
+        else { return }
+        nowPlayingCollectionId = nil
+        ownQueue.removeAll()
+        recordRadioPlay(listId: played.listId, seedVideoId: "", title: played.title,
+                        subtitle: played.subtitle, artwork: played.artworkURL)
+        WebViewHolder.shared.webView?.load(URLRequest(url: url))
+        showToast(L10n.t("vm.toast.radioStarting"))
+    }
+
+    /// Writes down that a radio played. Silent on failure — a bookkeeping miss
+    /// must never be the reason playback doesn't start.
+    private func recordRadioPlay(listId: String, seedVideoId: String, title: String,
+                                 subtitle: String, artwork: String?) {
+        guard Preferences.shared.historyEnabled, let store = PlayHistoryStore.shared,
+              !listId.isEmpty, !title.isEmpty else { return }
+        store.recordRadio(RadioPlay(listId: listId, seedVideoId: seedVideoId,
+                                    title: title,
+                                    // The byline is "Artist • Album • Year"; only
+                                    // the first segment fits a card caption.
+                                    subtitle: ArtistName.primary(subtitle),
+                                    artworkURL: artwork, lastAt: Date(),
+                                    plays: 1, pinned: false))
+    }
+
+    /// Toggle a recorded radio's pin. Only reachable from a row that exists, so
+    /// there's no "pin something never played" case to handle.
+    func toggleRadioPinned(_ station: RadioStation) {
+        guard let listId = Self.listId(for: station), let store = PlayHistoryStore.shared
+        else { return }
+        store.setRadioPinned(listId: listId, pinned: !store.isRadioPinned(listId: listId))
+        Task { await loadRadio() }
+    }
+
+    /// Whether this radio is in the store at all. Pinning is offered only for
+    /// radios with a record, so a station generated today but never played can't
+    /// be pinned into a row that would then be empty of history.
+    func hasRadioRecord(_ station: RadioStation) -> Bool {
+        guard let listId = Self.listId(for: station), let store = PlayHistoryStore.shared
+        else { return false }
+        return store.radioFirstPlayed(listId: listId) != nil
+    }
+
+    func isRadioPinned(_ station: RadioStation) -> Bool {
+        guard let listId = Self.listId(for: station), let store = PlayHistoryStore.shared
+        else { return false }
+        return store.isRadioPinned(listId: listId)
+    }
+
+    /// What identifies this station's radio in the store: a seedless mix carries
+    /// its list id, everything else derives it from the seed.
+    static func listId(for station: RadioStation) -> String? {
+        if let explicit = station.playlistId, !explicit.isEmpty { return explicit }
+        return station.seedVideoId.isEmpty ? nil : "RDAMVM\(station.seedVideoId)"
     }
 
     // MARK: - Similar-track playlist (Last.fm)
@@ -1746,9 +1820,10 @@ final class NativeShellViewModel: ObservableObject {
     /// so a genre you listen to occasionally can still gather three artists.
     private static let tasteArtistDepth = 60
 
-    /// Genre and decade rows, built from history plus cached Last.fm tags.
-    /// Renders from the cache only — nothing here waits on the network, so the
-    /// page appears at local-read speed and fills in afterwards.
+    /// The pinned/recent records plus the genre and decade rows.
+    ///
+    /// Renders from local state only — nothing here waits on the network, so the
+    /// page appears at SQLite speed and the genre rows fill in afterwards.
     private func tasteSections() async -> [RadioSection] {
         guard Preferences.shared.historyEnabled, let store = PlayHistoryStore.shared else { return [] }
         let depth = Self.tasteArtistDepth
@@ -1756,12 +1831,13 @@ final class NativeShellViewModel: ObservableObject {
         let now = Date()
 
         return await Task.detached(priority: .userInitiated) {
+            let pinned = store.pinnedRadios()
+            let recent = store.recentRadios()
             let seeds = store.topTrackPerArtist(since: StatsRange.all.start(from: now), limit: depth)
-            guard !seeds.isEmpty else { return [] }
-            let tags = store.tags(for: seeds.map(\.artist))
-            guard !tags.isEmpty else { return [] }
-            return RadioSectionsBuilder.build(topTrackPerArtist: seeds, tags: tags,
-                                              reroll: reroll, on: now)
+            return RadioSectionsBuilder.build(topTrackPerArtist: seeds,
+                                              tags: seeds.isEmpty ? [:] : store.tags(for: seeds.map(\.artist)),
+                                              reroll: reroll, on: now,
+                                              pinned: pinned, recent: recent)
         }.value
     }
 
@@ -1833,6 +1909,7 @@ final class NativeShellViewModel: ObservableObject {
 
     private static func isTasteSection(_ id: String) -> Bool {
         id.hasPrefix("genre:") || id == "decades"
+            || id == "pinnedRadios" || id == "recentRadios"
     }
 
     /// YT's own mixes, lifted out of the Home shelves. A mix card's id is the
@@ -1867,6 +1944,13 @@ final class NativeShellViewModel: ObservableObject {
 
     /// Start YT's radio around a station's seed track.
     func startRadio(_ station: RadioStation) {
+        // A recorded mix has no seed of ours — it replays by playlist id.
+        if let listId = station.playlistId, !listId.isEmpty, station.seedVideoId.isEmpty {
+            startRadio(played: RadioPlay(listId: listId, seedVideoId: "", title: station.title,
+                                         subtitle: station.subtitle, artworkURL: station.artworkURL,
+                                         lastAt: Date(), plays: 1, pinned: false))
+            return
+        }
         startRadio(TrackSummary(id: station.seedVideoId,
                                 title: station.title,
                                 artist: station.subtitle,
@@ -1874,8 +1958,23 @@ final class NativeShellViewModel: ObservableObject {
                                 thumbnailURL: station.artworkURL))
     }
 
+    /// Radios on the History page. Same rows as the radio page's records, so
+    /// there's one definition of what "a radio I listened to" looks like.
+    @Published private(set) var radioHistorySections: [RadioSection] = []
+
+    private func loadRadioHistory() {
+        guard Preferences.shared.historyEnabled, let store = PlayHistoryStore.shared else {
+            radioHistorySections = []
+            return
+        }
+        radioHistorySections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: Date(),
+            pinned: store.pinnedRadios(), recent: store.recentRadios(limit: 24))
+    }
+
     func goHistory() {
         pushHistory()
+        loadRadioHistory()
         mainSection = .history
         selectedPlaylist = nil
         Task { await loadHistory() }

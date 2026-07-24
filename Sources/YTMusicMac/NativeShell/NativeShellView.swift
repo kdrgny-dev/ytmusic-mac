@@ -1639,6 +1639,10 @@ private struct HistoryView: View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 24) {
                 header
+                // Radios come from the local store, so unlike the rest of this
+                // page they're here even when signed out — and YT has no radio
+                // history of its own to show.
+                ForEach(vm.radioHistorySections) { RadioSectionRow(section: $0, vm: vm) }
                 if vm.historyLoading && vm.historySections.isEmpty {
                     ProgressView()
                         .frame(maxWidth: .infinity, minHeight: 240)
@@ -1646,11 +1650,12 @@ private struct HistoryView: View {
                     Text(msg)
                         .font(.system(size: 13))
                         .foregroundColor(.primary.opacity(0.5))
-                        .frame(maxWidth: .infinity, minHeight: 240)
+                        .frame(maxWidth: .infinity,
+                               minHeight: vm.radioHistorySections.isEmpty ? 240 : 0)
                 } else {
                     ForEach(vm.historySections) { ChartSectionView(section: $0, vm: vm) }
-                    Spacer(minLength: 40)
                 }
+                Spacer(minLength: 40)
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)

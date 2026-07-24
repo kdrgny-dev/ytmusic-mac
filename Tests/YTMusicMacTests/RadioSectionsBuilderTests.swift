@@ -255,6 +255,92 @@ final class RadioSectionsBuilderTests: XCTestCase {
         XCTAssertEqual(a.map(\.id), b.map(\.id))
     }
 
+    // MARK: - Recorded radios (pinned + recent)
+
+    private func played(_ listId: String, _ title: String, seed: String = "s",
+                        pinned: Bool = false, at: Double = 1_000) -> RadioPlay {
+        RadioPlay(listId: listId, seedVideoId: seed, title: title, subtitle: "Artist",
+                  artworkURL: "https://img/\(listId)",
+                  lastAt: Date(timeIntervalSince1970: at), plays: 1, pinned: pinned)
+    }
+
+    func testPinnedAndRecentBecomeTheirOwnRows() {
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: day,
+            pinned: [played("p1", "Pinned", pinned: true)],
+            recent: [played("r1", "Recent")])
+        XCTAssertEqual(sections.map(\.id), ["pinnedRadios", "recentRadios"])
+    }
+
+    /// These are records, not suggestions — they belong above anything generated.
+    func testRecordedRowsComeBeforeGeneratedOnes() {
+        let (tracks, tags) = rockLibrary()
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: tracks, tags: tags, reroll: 0, on: day,
+            pinned: [played("p1", "Pinned", pinned: true)],
+            recent: [played("r1", "Recent")])
+        XCTAssertEqual(sections.map(\.id), ["pinnedRadios", "recentRadios", "genre:Rock"])
+    }
+
+    /// One card is a perfectly good "come back to this", unlike a generated row
+    /// where a single card looks like a bug.
+    func testASingleRecordedRadioIsStillARow() {
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: day,
+            pinned: [], recent: [played("r1", "Only one")])
+        XCTAssertEqual(sections.count, 1)
+        XCTAssertEqual(sections.first?.stations.count, 1)
+    }
+
+    func testNothingRecordedMeansNoSuchRows() {
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: day, pinned: [], recent: [])
+        XCTAssertTrue(sections.isEmpty)
+    }
+
+    /// Refresh rerolls the generated rows; a record must not move.
+    func testRerollDoesNotReorderRecordedRadios() {
+        let recent = [played("a", "A", at: 3_000), played("b", "B", at: 2_000),
+                      played("c", "C", at: 1_000)]
+        let first = RadioSectionsBuilder.build(topTrackPerArtist: [], tags: [:], reroll: 0,
+                                              on: day, pinned: [], recent: recent)
+        let second = RadioSectionsBuilder.build(topTrackPerArtist: [], tags: [:], reroll: 9,
+                                               on: day, pinned: [], recent: recent)
+        XCTAssertEqual(first.first?.stations.map(\.id), second.first?.stations.map(\.id))
+        XCTAssertEqual(first.first?.stations.map(\.title), ["A", "B", "C"], "store order is kept")
+    }
+
+    /// Two recorded radios can share a lead artist (an artist radio and one of
+    /// their songs); collapsing them would hide a row the user explicitly kept.
+    func testRecordedRadiosAreNotDedupedByArtist() {
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: day, pinned: [],
+            recent: [played("r1", "Zakkum", seed: "s1"), played("r2", "Zakkum", seed: "s2")])
+        XCTAssertEqual(sections.first?.stations.count, 2)
+    }
+
+    /// A YT mix replays from its playlist id, so that id has to survive onto the
+    /// station or the card can't do anything when clicked.
+    func testAMixWithoutASeedCarriesItsPlaylistId() {
+        let mix = RadioPlay(listId: "RDCLAK5uy_x", seedVideoId: "", title: "Chill Mix",
+                            subtitle: "", artworkURL: nil,
+                            lastAt: Date(timeIntervalSince1970: 1_000), plays: 1, pinned: false)
+        let sections = RadioSectionsBuilder.build(topTrackPerArtist: [], tags: [:], reroll: 0,
+                                                 on: day, pinned: [], recent: [mix])
+        let station = sections.first?.stations.first
+        XCTAssertEqual(station?.playlistId, "RDCLAK5uy_x")
+        XCTAssertEqual(station?.seedVideoId, "")
+    }
+
+    func testARecordedStationKeepsItsTitleAndArtwork() {
+        let sections = RadioSectionsBuilder.build(
+            topTrackPerArtist: [], tags: [:], reroll: 0, on: day, pinned: [],
+            recent: [played("r1", "Böyle Kahpedir Dünya")])
+        let station = sections.first?.stations.first
+        XCTAssertEqual(station?.title, "Böyle Kahpedir Dünya")
+        XCTAssertNotNil(station?.artworkURL)
+    }
+
     // MARK: - Station shape
 
     /// The rows render with the page's existing card component, so the stations

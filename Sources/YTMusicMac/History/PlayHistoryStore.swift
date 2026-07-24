@@ -13,6 +13,21 @@ struct PlayRecord: Equatable {
     var artworkURL: String?
 }
 
+/// A radio the user listened to. `seedVideoId` is empty for YT's own mixes,
+/// which replay from their playlist id rather than from a seed track.
+struct RadioPlay: Equatable, Identifiable {
+    let listId: String
+    let seedVideoId: String
+    let title: String
+    let subtitle: String
+    let artworkURL: String?
+    let lastAt: Date
+    let plays: Int
+    let pinned: Bool
+
+    var id: String { listId }
+}
+
 struct ArtistStat: Equatable, Identifiable {
     let artist: String
     let plays: Int
@@ -159,6 +174,36 @@ final class PlayHistoryStore {
                 );
                 """)
             db.userVersion = 3
+        }
+        if db.userVersion < 4 {
+            // Radios the user listened to. Neither YT nor `plays` records a
+            // container, so a radio you liked was unrecoverable once its card
+            // stopped being generated. Keyed by list_id because that's what
+            // actually replays — the same seed always yields the same one, and
+            // YT's own mixes have no seed of ours at all.
+            try db.execute("""
+                CREATE TABLE IF NOT EXISTS radio_plays (
+                  list_id       TEXT PRIMARY KEY,
+                  seed_video_id TEXT NOT NULL DEFAULT '',
+                  title         TEXT NOT NULL,
+                  artist        TEXT,
+                  artwork_url   TEXT,
+                  first_at      INTEGER NOT NULL,
+                  last_at       INTEGER NOT NULL,
+                  plays         INTEGER NOT NULL DEFAULT 1,
+                  pinned        INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_radio_last ON radio_plays(last_at);
+                """)
+            db.userVersion = 4
+        }
+        if db.userVersion < 5 {
+            // The column holds whatever the card captions itself with, which for
+            // a genre row is the genre ("Electronic"), not the artist. Naming it
+            // `artist` invited anyone later grouping radios by artist to read a
+            // genre instead.
+            try db.execute("ALTER TABLE radio_plays RENAME COLUMN artist TO subtitle;")
+            db.userVersion = 5
         }
     }
 
@@ -402,6 +447,94 @@ final class PlayHistoryStore {
 
     /// Synchronous read on the serial queue so callers see every write that
     /// `record(_:)` has already enqueued.
+    // MARK: - Radio plays
+
+    /// Records a radio start, or bumps the one already there. Synchronous so the
+    /// page that triggered it can read its own write back.
+    func recordRadio(_ radio: RadioPlay) {
+        guard !radio.listId.isEmpty else { return }
+        let now = Int64(radio.lastAt.timeIntervalSince1970)
+        queue.sync { [db] in
+            do {
+                try db.run("""
+                    INSERT INTO radio_plays
+                      (list_id, seed_video_id, title, subtitle, artwork_url, first_at, last_at, plays, pinned)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0)
+                    ON CONFLICT(list_id) DO UPDATE SET
+                      last_at = excluded.last_at,
+                      plays   = plays + 1,
+                      title   = excluded.title,
+                      -- A replay can carry less metadata than the first play
+                      -- did; never trade a value we have for an empty one.
+                      subtitle    = COALESCE(NULLIF(excluded.subtitle, ''), subtitle),
+                      artwork_url = COALESCE(excluded.artwork_url, artwork_url),
+                      seed_video_id = CASE WHEN excluded.seed_video_id <> ''
+                                           THEN excluded.seed_video_id ELSE seed_video_id END;
+                    """, [
+                        .text(radio.listId),
+                        .text(radio.seedVideoId),
+                        .text(radio.title),
+                        radio.subtitle.isEmpty ? .null : .text(radio.subtitle),
+                        radio.artworkURL.map { SQLValue.text($0) } ?? .null,
+                        .int(now), .int(now)
+                    ])
+            } catch {
+                NSLog("[history] radio write failed: \(error)")
+            }
+        }
+    }
+
+    /// Most recently played first, pinned ones excluded — they have their own row
+    /// and appearing in both reads as a duplicate.
+    func recentRadios(limit: Int = 12) -> [RadioPlay] {
+        radios(where: "pinned = 0", limit: limit)
+    }
+
+    func pinnedRadios(limit: Int = 24) -> [RadioPlay] {
+        radios(where: "pinned = 1", limit: limit)
+    }
+
+    func setRadioPinned(listId: String, pinned: Bool) {
+        queue.sync { [db] in
+            do {
+                _ = try db.run("UPDATE radio_plays SET pinned = ? WHERE list_id = ?;",
+                               [.int(pinned ? 1 : 0), .text(listId)])
+            } catch {
+                NSLog("[history] radio pin failed: \(error)")
+            }
+        }
+    }
+
+    func isRadioPinned(listId: String) -> Bool {
+        read("SELECT pinned FROM radio_plays WHERE list_id = ?;", [.text(listId)])
+            .first?["pinned"]?.intValue == 1
+    }
+
+    func radioFirstPlayed(listId: String) -> Date? {
+        read("SELECT first_at FROM radio_plays WHERE list_id = ?;", [.text(listId)])
+            .first?["first_at"]?.intValue
+            .map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    }
+
+    private func radios(where clause: String, limit: Int) -> [RadioPlay] {
+        read("""
+            SELECT list_id, seed_video_id, title, subtitle, artwork_url, last_at, plays, pinned
+            FROM radio_plays WHERE \(clause) ORDER BY last_at DESC LIMIT ?;
+            """, [.int(Int64(limit))]).compactMap { row in
+            guard let listId = row["list_id"]?.stringValue, !listId.isEmpty,
+                  let title = row["title"]?.stringValue else { return nil }
+            return RadioPlay(
+                listId: listId,
+                seedVideoId: row["seed_video_id"]?.stringValue ?? "",
+                title: title,
+                subtitle: row["subtitle"]?.stringValue ?? "",
+                artworkURL: row["artwork_url"]?.stringValue,
+                lastAt: Date(timeIntervalSince1970: TimeInterval(row["last_at"]?.intValue ?? 0)),
+                plays: Int(row["plays"]?.intValue ?? 1),
+                pinned: row["pinned"]?.intValue == 1)
+        }
+    }
+
     // MARK: - Artist tag cache
 
     /// Cached Last.fm genres/decades for the artists asked about. Artists we've

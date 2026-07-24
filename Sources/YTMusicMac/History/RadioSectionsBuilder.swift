@@ -23,25 +23,62 @@ enum RadioSectionsBuilder {
                       tags: [String: TagTaxonomy.Digest],
                       reroll: Int,
                       on date: Date,
+                      pinned: [RadioPlay] = [],
+                      recent: [RadioPlay] = [],
                       calendar: Calendar = .current,
                       genreTitle: (String) -> String = { L10n.t("vm.radio.genreSection", $0) },
                       genreSubtitle: (String) -> String = { L10n.t("vm.radio.genreSection.subtitle", $0) },
                       decadeName: (Int) -> String = defaultDecadeName) -> [Section] {
 
+        // Records come first and are never rerolled — the point of keeping one is
+        // that it's still there tomorrow.
+        var sections = [recordedSection(id: "pinnedRadios",
+                                        title: L10n.t("vm.radio.pinned.title"),
+                                        subtitle: L10n.t("vm.radio.pinned.subtitle"),
+                                        radios: pinned),
+                        recordedSection(id: "recentRadios",
+                                        title: L10n.t("vm.radio.recent.title"),
+                                        subtitle: L10n.t("vm.radio.recent.subtitle"),
+                                        radios: recent)].compactMap { $0 }
+
         // A seed track is what makes a station playable; without a videoId the
         // radio URL would be broken, so those artists can't take part at all.
         let seeds = topTrackPerArtist.filter { !$0.videoId.isEmpty && !$0.artist.isEmpty }
-        guard !seeds.isEmpty, !tags.isEmpty else { return [] }
+        guard !seeds.isEmpty, !tags.isEmpty else { return sections }
 
         let day = RadioCatalog.dayNumber(of: date, calendar: calendar)
 
-        var sections = genreSections(seeds: seeds, tags: tags, day: day, reroll: reroll,
-                                     title: genreTitle, subtitle: genreSubtitle)
+        sections += genreSections(seeds: seeds, tags: tags, day: day, reroll: reroll,
+                                  title: genreTitle, subtitle: genreSubtitle)
         if let decades = decadeSection(seeds: seeds, tags: tags, day: day, reroll: reroll,
                                       name: decadeName) {
             sections.append(decades)
         }
         return sections
+    }
+
+    // MARK: - Recorded radios
+
+    /// A row of radios read straight out of the store, in store order.
+    ///
+    /// No minimum length and no dedup, unlike the generated rows: one radio the
+    /// user chose to keep is a legitimate row, and two records that happen to
+    /// share an artist are still two different radios.
+    private static func recordedSection(id: String, title: String, subtitle: String,
+                                        radios: [RadioPlay]) -> Section? {
+        guard !radios.isEmpty else { return nil }
+        return Section(id: id, title: title, subtitle: subtitle,
+                       stations: radios.map { radio in
+            RadioStation(id: "played:\(radio.listId)",
+                         title: radio.title,
+                         subtitle: radio.subtitle.isEmpty ? L10n.t("vm.radio.station") : radio.subtitle,
+                         seedVideoId: radio.seedVideoId,
+                         artworkURL: radio.artworkURL,
+                         kind: .played,
+                         // Only a seedless mix needs the id carried; for the rest
+                         // the seed already determines the list.
+                         playlistId: radio.seedVideoId.isEmpty ? radio.listId : nil)
+        })
     }
 
     // MARK: - Genres
