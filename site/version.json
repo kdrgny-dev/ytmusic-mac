@@ -1,5 +1,5 @@
 {
-  "version": "0.8.0",
-  "notes": "The radio page now groups your listening into genre rows (built from Last.fm tags) plus a by-decade row, and refresh finally does something: it rerolls the picks instead of rebuilding the same page.",
+  "version": "0.7.3",
+  "notes": "Radio pages now group your listening into genre rows and a by-decade row, remember every radio you play so you can go back to it, and let you pin the ones you want to keep. Refresh rerolls the picks instead of rebuilding the same page, and queue rows no longer appear twice when a song also exists as a music video.",
   "dmg": "https://github.com/kdrgny-dev/ytmusic-mac/releases/latest/download/YTMusic.dmg"
 }
