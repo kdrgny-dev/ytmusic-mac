@@ -3207,14 +3207,23 @@ enum WatchNextParser {
     /// markup churn and carries the videoId, which the DOM doesn't reliably
     /// expose.
     ///
-    /// Rows arrive as `playlistPanelVideoRenderer`, sometimes wrapped so that
-    /// a song and its music-video counterpart sit side by side — those show up
-    /// as consecutive duplicates and get collapsed.
+    /// Rows arrive as `playlistPanelVideoRenderer`. Signed in, YT wraps a row in
+    /// `playlistPanelVideoWrapperRenderer` when the track also exists as a music
+    /// video: `primaryRenderer` is the song, `counterpart` the video, and both
+    /// are complete renderers carrying *different* videoIds. A walker that
+    /// recurses the whole tree therefore emits two rows for one track — which is
+    /// what showed every song twice in the queue panel.
+    ///
+    /// So this traverses deliberately rather than generically: a wrapper yields
+    /// its primary and nothing else. Filtering by videoId instead would drop a
+    /// track that is legitimately its own row elsewhere in the queue, and
+    /// `walk`'s dictionary order isn't defined, so "keep the first one seen"
+    /// would pick the song or the video at random.
     static func queue(data: Data) -> [NativeShellViewModel.QueueItem] {
         guard let json = try? JSONSerialization.jsonObject(with: data) else { return [] }
         var rows: [(videoId: String, title: String, artist: String, thumb: String?)] = []
-        walk(json) { dict in
-            guard let r = dict["playlistPanelVideoRenderer"] as? [String: Any] else { return }
+
+        func append(_ r: [String: Any]) {
             let title = runsText(r["title"])
             guard !title.isEmpty else { return }
             let videoId = r["videoId"] as? String ?? ""
@@ -3227,6 +3236,23 @@ enum WatchNextParser {
             if let last = rows.last, !videoId.isEmpty, last.videoId == videoId { return }
             rows.append((videoId, title, artist, thumb))
         }
+
+        func visit(_ node: Any) {
+            if let dict = node as? [String: Any] {
+                if let wrapper = dict["playlistPanelVideoWrapperRenderer"] as? [String: Any] {
+                    if let primary = wrapper["primaryRenderer"] { visit(primary) }
+                    return                     // never descend into `counterpart`
+                }
+                if let r = dict["playlistPanelVideoRenderer"] as? [String: Any] {
+                    append(r)
+                    return                     // a row holds no further rows
+                }
+                for value in dict.values { visit(value) }
+            } else if let array = node as? [Any] {
+                for value in array { visit(value) }
+            }
+        }
+        visit(json)
         return rows.enumerated().map { idx, r in
             .init(id: idx,
                   videoId: r.videoId.isEmpty ? nil : r.videoId,
