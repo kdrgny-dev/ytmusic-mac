@@ -4,8 +4,14 @@ import Foundation
 /// per completed listen. Pure logic, no database and no clock of its own, so
 /// the tests can drive it frame by frame.
 ///
-/// The threshold is Last.fm's: 30 seconds, or half the track, whichever comes
-/// first. Without it every skipped track would land in your top 10.
+/// The threshold is 30 seconds or half the track, whichever comes first —
+/// without it every skipped track would land in your top 10.
+///
+/// Close to Last.fm's rule but deliberately not it: Last.fm caps the requirement
+/// at four minutes and refuses tracks under 30 seconds outright. `ScrobbleRules`
+/// owns that version, so this one is free to be what the local history wants.
+/// This threshold always fires at or before Last.fm's, which is why the
+/// scrobbler can hang off the same hook without missing anything.
 final class PlayTracker {
     struct Snapshot {
         var videoId: String

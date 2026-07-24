@@ -76,6 +76,17 @@ final class MediaController: ObservableObject {
     private let historyQueue = DispatchQueue(label: "com.ytmusicmac.history.tracker")
     private let playTracker = PlayTracker { record in
         PlayHistoryStore.shared?.record(record)
+        // Scrobbling reuses this hook because PlayTracker's threshold always
+        // fires at or before Last.fm's, so nothing scrobbleable is missed here.
+        // The stricter rule (four minutes, and no tracks under 30s) is applied
+        // inside the scrobbler rather than being conflated with the local one.
+        Task { @MainActor in
+            LastfmScrobbler.shared.record(artist: record.artist, track: record.title,
+                                          album: record.album,
+                                          durationMs: record.durationMs,
+                                          playedMs: record.playedMs,
+                                          startedAt: record.startedAt)
+        }
     }
 
     private func trackHistory(_ s: NowPlaying, currentTime: Double) {
@@ -241,6 +252,18 @@ final class MediaController: ObservableObject {
 
         publishNowPlaying(newState, currentTime: cur)
         trackHistory(newState, currentTime: cur)
+
+        if trackChanged {
+            // Transient status, never queued — a stale "now playing" on someone's
+            // profile is worse than none.
+            let artist = ArtistName.primary(newState.artist)
+            let title = newState.title
+            let durationMs = Int64(newState.duration * 1000)
+            Task { @MainActor in
+                LastfmScrobbler.shared.updateNowPlaying(artist: artist, track: title,
+                                                        album: nil, durationMs: durationMs)
+            }
+        }
 
         if !artURL.isEmpty {
             if let cached = cachedArtwork(artURL) {

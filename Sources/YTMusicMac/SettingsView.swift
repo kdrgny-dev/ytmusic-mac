@@ -43,6 +43,9 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            Section(L10n.t("settings.section.lastfm")) {
+                LastfmSettingsRows()
+            }
             Section(L10n.t("settings.section.nativeUI")) {
                 Toggle(L10n.t("settings.nativeUIMode"), isOn: $prefs.nativeUIMode)
                 Text(L10n.t("settings.nativeUI.caption"))
@@ -89,5 +92,54 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Last.fm scrobbling. Two-step by nature: the browser has to be visited, and
+/// there's no callback URL to bring the user back, so they confirm here.
+private struct LastfmSettingsRows: View {
+    @ObservedObject private var scrobbler = LastfmScrobbler.shared
+
+    var body: some View {
+        if !scrobbler.isAvailable {
+            Text(L10n.t("settings.lastfm.unavailable"))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        } else if let session = scrobbler.session {
+            HStack {
+                Label(session.username, systemImage: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                Spacer()
+                Button(L10n.t("settings.lastfm.disconnect")) { scrobbler.disconnect() }
+            }
+            if scrobbler.pendingCount > 0 {
+                Text(L10n.t("settings.lastfm.pending", scrobbler.pendingCount))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        } else if scrobbler.awaitingApproval {
+            Text(L10n.t("settings.lastfm.approveHint"))
+                .font(.caption)
+                .foregroundColor(.secondary)
+            HStack {
+                Button(L10n.t("settings.lastfm.approved")) {
+                    Task { await scrobbler.completeConnect() }
+                }
+                Button(L10n.t("common.cancel")) { scrobbler.cancelConnect() }
+            }
+        } else {
+            Button(L10n.t("settings.lastfm.connect")) {
+                Task { await scrobbler.beginConnect() }
+            }
+            Text(L10n.t("settings.lastfm.caption"))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+
+        if let error = scrobbler.lastError {
+            Text(error)
+                .font(.caption)
+                .foregroundColor(.orange)
+        }
     }
 }

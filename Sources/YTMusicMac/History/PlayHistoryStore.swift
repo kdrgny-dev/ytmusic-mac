@@ -13,6 +13,19 @@ struct PlayRecord: Equatable {
     var artworkURL: String?
 }
 
+/// One listen waiting to reach Last.fm. `startedAt` is whole seconds because
+/// Last.fm dedupes on artist+track+timestamp — a drifting timestamp would land
+/// the same listen twice.
+struct PendingScrobble: Equatable, Identifiable {
+    let id: Int64
+    let artist: String
+    let track: String
+    let album: String?
+    let durationSeconds: Int64
+    let startedAt: Date
+    let attempts: Int
+}
+
 /// A radio the user listened to. `seedVideoId` is empty for YT's own mixes,
 /// which replay from their playlist id rather than from a seed track.
 struct RadioPlay: Equatable, Identifiable {
@@ -204,6 +217,29 @@ final class PlayHistoryStore {
             // genre instead.
             try db.execute("ALTER TABLE radio_plays RENAME COLUMN artist TO subtitle;")
             db.userVersion = 5
+        }
+        if db.userVersion < 6 {
+            // Scrobbles waiting to reach Last.fm. The queue is the source of
+            // truth and the network is a drain on it: a listen that happened is
+            // a fact, and losing it to a network blink or a quit would defeat
+            // the feature.
+            //
+            // The unique key is Last.fm's own dedupe key, enforced here so a
+            // double-fire from the JS bridge can't queue one listen twice.
+            try db.execute("""
+                CREATE TABLE IF NOT EXISTS scrobbles (
+                  id         INTEGER PRIMARY KEY,
+                  artist     TEXT    NOT NULL,
+                  track      TEXT    NOT NULL,
+                  album      TEXT,
+                  duration_s INTEGER NOT NULL DEFAULT 0,
+                  started_at INTEGER NOT NULL,
+                  attempts   INTEGER NOT NULL DEFAULT 0,
+                  UNIQUE(artist, track, started_at)
+                );
+                CREATE INDEX IF NOT EXISTS idx_scrobbles_started ON scrobbles(started_at);
+                """)
+            db.userVersion = 6
         }
     }
 
@@ -447,6 +483,86 @@ final class PlayHistoryStore {
 
     /// Synchronous read on the serial queue so callers see every write that
     /// `record(_:)` has already enqueued.
+    // MARK: - Scrobble queue
+
+    /// A row that keeps failing must eventually be given up on rather than
+    /// blocking everything behind it — a malformed track or a banned artist will
+    /// never succeed.
+    static let maxScrobbleAttempts = 5
+
+    /// Synchronous so the caller can read its own write back; the write is tiny.
+    func queueScrobble(_ s: PendingScrobble) {
+        guard !s.artist.isEmpty, !s.track.isEmpty else { return }
+        queue.sync { [db] in
+            do {
+                try db.run("""
+                    INSERT INTO scrobbles (artist, track, album, duration_s, started_at, attempts)
+                    VALUES (?, ?, ?, ?, ?, 0)
+                    ON CONFLICT(artist, track, started_at) DO NOTHING;
+                    """, [
+                        .text(s.artist), .text(s.track),
+                        s.album.map { SQLValue.text($0) } ?? .null,
+                        .int(s.durationSeconds),
+                        .int(Int64(s.startedAt.timeIntervalSince1970))
+                    ])
+            } catch {
+                NSLog("[history] scrobble queue failed: \(error)")
+            }
+        }
+    }
+
+    /// Oldest first — listens should reach Last.fm in the order they happened.
+    /// `limit` defaults to the API's own batch maximum.
+    func pendingScrobbles(limit: Int = 50) -> [PendingScrobble] {
+        read("""
+            SELECT id, artist, track, album, duration_s, started_at, attempts
+            FROM scrobbles ORDER BY started_at ASC, id ASC LIMIT ?;
+            """, [.int(Int64(limit))]).compactMap { row in
+            guard let id = row["id"]?.intValue,
+                  let artist = row["artist"]?.stringValue,
+                  let track = row["track"]?.stringValue,
+                  let startedAt = row["started_at"]?.intValue else { return nil }
+            return PendingScrobble(
+                id: id, artist: artist, track: track,
+                album: row["album"]?.stringValue,
+                durationSeconds: row["duration_s"]?.intValue ?? 0,
+                startedAt: Date(timeIntervalSince1970: TimeInterval(startedAt)),
+                attempts: Int(row["attempts"]?.intValue ?? 0))
+        }
+    }
+
+    func pendingScrobbleCount() -> Int {
+        Int(read("SELECT COUNT(*) AS n FROM scrobbles;", []).first?["n"]?.intValue ?? 0)
+    }
+
+    /// Sent successfully, or rejected in a way that retrying can't fix.
+    func deleteScrobbles(ids: [Int64]) {
+        guard !ids.isEmpty else { return }
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        queue.sync { [db] in
+            do { _ = try db.run("DELETE FROM scrobbles WHERE id IN (\(placeholders));",
+                                ids.map { SQLValue.int($0) }) }
+            catch { NSLog("[history] scrobble delete failed: \(error)") }
+        }
+    }
+
+    /// Counts a failed attempt, dropping rows that have run out of chances.
+    func recordScrobbleFailure(ids: [Int64]) {
+        guard !ids.isEmpty else { return }
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let params = ids.map { SQLValue.int($0) }
+        queue.sync { [db] in
+            do {
+                _ = try db.run("UPDATE scrobbles SET attempts = attempts + 1 WHERE id IN (\(placeholders));",
+                               params)
+                _ = try db.run("DELETE FROM scrobbles WHERE attempts >= ?;",
+                               [.int(Int64(Self.maxScrobbleAttempts))])
+            } catch {
+                NSLog("[history] scrobble retry bookkeeping failed: \(error)")
+            }
+        }
+    }
+
     // MARK: - Radio plays
 
     /// Records a radio start, or bumps the one already there. Synchronous so the
