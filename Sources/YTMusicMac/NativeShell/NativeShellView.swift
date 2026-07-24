@@ -80,6 +80,12 @@ struct NativeShellView: View {
                     .zIndex(31)
             }
 
+            if let prompt = vm.folderPrompt {
+                FolderNameOverlay(vm: vm, prompt: prompt)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    .zIndex(31)
+            }
+
             if let target = vm.deleteTarget {
                 DeleteConfirmOverlay(vm: vm, playlist: target)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -739,8 +745,17 @@ private struct Sidebar: View {
         .help(L10n.t(prefs.sidebarCollapsed ? "shell.sidebar.expand" : "shell.sidebar.collapse"))
     }
 
+    /// A menu rather than a plain button now that there are two things to add.
+    /// Left-click still reaches "new playlist" in one step: it's the first item.
     private var createButton: some View {
-        Button(action: { vm.beginCreatePlaylist() }) {
+        Menu {
+            Button { vm.beginCreatePlaylist() } label: {
+                Label(L10n.t("shell.playlist.new"), systemImage: "music.note.list")
+            }
+            Button { vm.beginNewFolder() } label: {
+                Label(L10n.t("shell.folder.new"), systemImage: "folder.badge.plus")
+            }
+        } label: {
             Image(systemName: "plus")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.primary.opacity(0.85))
@@ -748,7 +763,9 @@ private struct Sidebar: View {
                 .background(Color.primary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 32, height: 32)
         .help(L10n.t("shell.playlist.new"))
     }
 
@@ -771,20 +788,79 @@ private struct Sidebar: View {
                 .padding(.vertical, 6)
                 .lineLimit(3)
         } else {
-            ForEach(vm.orderedPlaylists) { p in
-                Button(action: { vm.openPlaylist(p) }) {
-                    playlistRow(p, active: isPlaylistActive(p))
+            // Folders first, then everything unfiled. Deliberately not
+            // interleaved: one ordering model spanning two kinds of thing buys
+            // less than it costs.
+            ForEach(vm.playlistFolders) { folder in
+                folderRow(folder)
+                if !folder.collapsed {
+                    ForEach(vm.playlists(inFolder: folder.id)) { p in
+                        playlistButton(p, indented: true)
+                    }
                 }
-                .buttonStyle(.plain)
-                .opacity(draggedPlaylistId == p.id ? 0.4 : 1)
-                .onDrag {
-                    draggedPlaylistId = p.id
-                    return NSItemProvider(object: p.id as NSString)
-                }
-                .onDrop(of: [UTType.text],
-                        delegate: PlaylistDropDelegate(targetId: p.id, vm: vm,
-                                                       draggedId: $draggedPlaylistId))
-                .contextMenu { playlistContextMenu(p) }
+            }
+            ForEach(vm.loosePlaylists) { p in
+                playlistButton(p, indented: false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func playlistButton(_ p: NativeShellViewModel.PlaylistSummary,
+                                indented: Bool) -> some View {
+        Button(action: { vm.openPlaylist(p) }) {
+            playlistRow(p, active: isPlaylistActive(p))
+                .padding(.leading, indented ? 16 : 0)
+        }
+        .buttonStyle(.plain)
+        .opacity(draggedPlaylistId == p.id ? 0.4 : 1)
+        .onDrag {
+            draggedPlaylistId = p.id
+            return NSItemProvider(object: p.id as NSString)
+        }
+        .onDrop(of: [UTType.text],
+                delegate: PlaylistDropDelegate(targetId: p.id, vm: vm,
+                                               draggedId: $draggedPlaylistId))
+        .contextMenu { playlistContextMenu(p) }
+    }
+
+    /// A folder row. Clicking it only expands or collapses — a folder has
+    /// nothing to open.
+    @ViewBuilder
+    private func folderRow(_ folder: PlaylistFolder) -> some View {
+        Button(action: { vm.toggleFolderCollapsed(folder.id) }) {
+            HStack(spacing: 8) {
+                Image(systemName: folder.collapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.primary.opacity(0.45))
+                    .frame(width: 10)
+                Image(systemName: folder.collapsed ? "folder.fill" : "folder")
+                    .font(.system(size: 12))
+                    .foregroundColor(prefs.theme.accentColor.opacity(0.9))
+                Text(folder.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.primary.opacity(0.85))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(vm.playlists(inFolder: folder.id).count)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(.primary.opacity(0.35))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Dropping a playlist on the row files it here.
+        .onDrop(of: [UTType.text], delegate: FolderDropDelegate(
+            folderId: folder.id, vm: vm, draggedId: $draggedPlaylistId))
+        .contextMenu {
+            Button { vm.beginRenameFolder(folder) } label: {
+                Label(L10n.t("common.rename"), systemImage: "pencil")
+            }
+            Divider()
+            Button { vm.ungroupFolder(folder.id) } label: {
+                Label(L10n.t("shell.folder.ungroup"), systemImage: "folder.badge.minus")
             }
         }
     }
@@ -799,6 +875,28 @@ private struct Sidebar: View {
         } else {
             Button { vm.removePlaylistFromLibrary(p) } label: {
                 Label(L10n.t("shell.library.remove"), systemImage: "minus.circle")
+            }
+        }
+        Divider()
+        // Two routes into a folder because each fails where the other works:
+        // dragging is useless when the folder is scrolled out of view.
+        Menu {
+            ForEach(vm.playlistFolders) { folder in
+                Button { vm.movePlaylist(p, toFolder: folder.id) } label: {
+                    Label(folder.name, systemImage: vm.folderId(holding: p.id) == folder.id
+                          ? "checkmark" : "folder")
+                }
+            }
+            if !vm.playlistFolders.isEmpty { Divider() }
+            Button { vm.beginNewFolder(seed: p) } label: {
+                Label(L10n.t("shell.folder.new"), systemImage: "folder.badge.plus")
+            }
+        } label: {
+            Label(L10n.t("shell.folder.moveTo"), systemImage: "folder")
+        }
+        if vm.isFiled(p) {
+            Button { vm.removePlaylistFromFolder(p) } label: {
+                Label(L10n.t("shell.folder.removeFrom"), systemImage: "folder.badge.minus")
             }
         }
         Divider()
@@ -826,6 +924,27 @@ private struct Sidebar: View {
 
         func performDrop(info: DropInfo) -> Bool {
             draggedId = nil
+            return true
+        }
+    }
+
+    /// Dropping a playlist onto a folder row files it there. Unlike the reorder
+    /// delegate this commits on drop, not on hover — filing is a real change and
+    /// dragging *across* a folder to reach a row below it shouldn't perform it.
+    private struct FolderDropDelegate: DropDelegate {
+        let folderId: String
+        let vm: NativeShellViewModel
+        @Binding var draggedId: String?
+
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+        func performDrop(info: DropInfo) -> Bool {
+            guard let dragged = draggedId else { return false }
+            draggedId = nil
+            Task { @MainActor in
+                guard let p = vm.playlists.first(where: { $0.id == dragged }) else { return }
+                vm.movePlaylist(p, toFolder: folderId)
+            }
             return true
         }
     }
@@ -1355,6 +1474,63 @@ private struct RenamePlaylistOverlay: View {
         }
         .environment(\.colorScheme, .dark)
         .onAppear { name = playlist.title; focused = true }
+    }
+}
+
+/// Names a folder, whether it's new or being renamed. Mirrors
+/// RenamePlaylistOverlay's shape rather than inventing a second dialog style.
+private struct FolderNameOverlay: View {
+    @ObservedObject var vm: NativeShellViewModel
+    let prompt: NativeShellViewModel.FolderPrompt
+    @State private var name: String = ""
+    @FocusState private var focused: Bool
+
+    private var isRename: Bool {
+        if case .rename = prompt { return true }
+        return false
+    }
+
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { vm.cancelFolderPrompt() }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.t(isRename ? "common.rename" : "shell.folder.new"))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                TextField(L10n.t("shell.folder.namePlaceholder"), text: $name)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .foregroundColor(.white)
+                    .focused($focused)
+                    .padding(.horizontal, 10).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08)))
+                    .onSubmit { if canSave { vm.commitFolderPrompt(name) } }
+                HStack(spacing: 10) {
+                    Spacer()
+                    Button(L10n.t("common.cancel")) { vm.cancelFolderPrompt() }
+                        .buttonStyle(.plain).foregroundColor(.white.opacity(0.7))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                    Button(action: { vm.commitFolderPrompt(name) }) {
+                        Text(L10n.t("common.save"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16).padding(.vertical, 7)
+                            .background(Capsule().fill(canSave ? Color.accentColor : Color.white.opacity(0.15)))
+                    }
+                    .buttonStyle(.plain).disabled(!canSave)
+                }
+            }
+            .padding(20)
+            .frame(width: 380)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(red: 0.10, green: 0.10, blue: 0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
+        }
+        .environment(\.colorScheme, .dark)
+        .onAppear { name = prompt.initialName; focused = true }
     }
 }
 

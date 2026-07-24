@@ -78,6 +78,101 @@ final class NativeShellViewModel: ObservableObject {
         UserDefaults.standard.set(ids, forKey: playlistOrderKey)
     }
 
+    // MARK: - Sidebar folders
+
+    /// Folders are a local grouping over `playlists` — YT has none, so nothing
+    /// syncs. The store owns the rules; this just republishes for the view.
+    private let folderStore = PlaylistFolderStore()
+
+    @Published private(set) var playlistFolders: [PlaylistFolder] = []
+
+    /// Playlists in no folder, in the user's own order.
+    var loosePlaylists: [PlaylistSummary] { folderStore.loose(from: orderedPlaylists) }
+
+    func playlists(inFolder id: String) -> [PlaylistSummary] {
+        folderStore.contents(of: id, in: orderedPlaylists)
+    }
+
+    func folderId(holding playlistId: String) -> String? {
+        folderStore.folderId(holding: playlistId)
+    }
+
+    func isFiled(_ p: PlaylistSummary) -> Bool { folderId(holding: p.id) != nil }
+
+    func toggleFolderCollapsed(_ id: String) {
+        guard let folder = folderStore.folder(id: id) else { return }
+        folderStore.setCollapsed(folderId: id, !folder.collapsed)
+        playlistFolders = folderStore.folders
+    }
+
+    func movePlaylist(_ p: PlaylistSummary, toFolder id: String) {
+        guard folderId(holding: p.id) != id else { return }   // already there
+        folderStore.add(playlistId: p.id, to: id)
+        playlistFolders = folderStore.folders
+    }
+
+    func removePlaylistFromFolder(_ p: PlaylistSummary) {
+        folderStore.remove(playlistId: p.id)
+        playlistFolders = folderStore.folders
+    }
+
+    func renameFolder(_ id: String, to name: String) {
+        folderStore.rename(folderId: id, to: name)
+        playlistFolders = folderStore.folders
+    }
+
+    /// Removes the folder, keeps the playlists — they return to the loose list.
+    /// Called "ungroup" in the UI: "delete" next to a container the user filled
+    /// is the most dangerous label we could pick.
+    func ungroupFolder(_ id: String) {
+        folderStore.ungroup(folderId: id)
+        playlistFolders = folderStore.folders
+    }
+
+    // MARK: Folder naming prompt
+
+    /// What the name prompt is for: a brand-new folder (optionally seeded with
+    /// the playlist the user right-clicked) or a rename.
+    enum FolderPrompt: Equatable, Identifiable {
+        case create(seed: PlaylistSummary?)
+        case rename(folderId: String, current: String)
+
+        var id: String {
+            switch self {
+            case .create(let seed):     return "create:\(seed?.id ?? "")"
+            case .rename(let id, _):    return "rename:\(id)"
+            }
+        }
+
+        var initialName: String {
+            switch self {
+            case .create:               return ""
+            case .rename(_, let name):  return name
+            }
+        }
+    }
+
+    @Published var folderPrompt: FolderPrompt?
+
+    func beginNewFolder(seed: PlaylistSummary? = nil) { folderPrompt = .create(seed: seed) }
+    func beginRenameFolder(_ folder: PlaylistFolder) {
+        folderPrompt = .rename(folderId: folder.id, current: folder.name)
+    }
+    func cancelFolderPrompt() { folderPrompt = nil }
+
+    func commitFolderPrompt(_ name: String) {
+        switch folderPrompt {
+        case .create(let seed):
+            folderStore.createFolder(named: name, with: seed?.id)
+        case .rename(let id, _):
+            folderStore.rename(folderId: id, to: name)
+        case nil:
+            return
+        }
+        playlistFolders = folderStore.folders
+        folderPrompt = nil
+    }
+
     /// Back to whatever order YT hands us.
     func resetPlaylistOrder() {
         playlistOrder = []
@@ -623,6 +718,7 @@ final class NativeShellViewModel: ObservableObject {
         self.isAuthenticated = auth.isAuthenticated
         self.searchHistory = UserDefaults.standard.stringArray(forKey: searchHistoryKey) ?? []
         self.playlistOrder = UserDefaults.standard.stringArray(forKey: playlistOrderKey) ?? []
+        self.playlistFolders = folderStore.folders
 
         // Lyrics used to be fetched only when a lyrics surface was opened, so
         // they stayed pinned to whatever track was playing at that moment.
