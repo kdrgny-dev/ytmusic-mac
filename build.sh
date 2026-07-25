@@ -53,8 +53,11 @@ cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 #   security import scripts/ytmdev.p12 -k ~/Library/Keychains/login.keychain-db \
 #     -P ytm -A -f pkcs12
 # Without it the build still works exactly as before.
+# No -v: a self-signed cert is NOT_TRUSTED (no chain), so it never appears in
+# the valid-only list — but codesign uses it fine by name. The trust flag is
+# what Gatekeeper checks for downloaded apps, not what a local build needs.
 SIGN_ID="YTMusic Dev"
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "$SIGN_ID"; then
+if security find-identity -p codesigning 2>/dev/null | grep -q "$SIGN_ID"; then
     codesign --force --deep --sign "$SIGN_ID" "$APP" >/dev/null 2>&1 \
         && echo "  signed as $SIGN_ID" \
         || codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
