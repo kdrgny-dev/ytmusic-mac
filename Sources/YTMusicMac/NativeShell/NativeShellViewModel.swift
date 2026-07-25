@@ -538,6 +538,10 @@ final class NativeShellViewModel: ObservableObject {
         let title: String
         let subtitle: String     // artist for songs, "Album" / "Playlist" / etc. for cards
         let thumbnailURL: String?
+        /// Only songs carry one, and only when YT put it in the row. The Spotify
+        /// import uses it to reject a hit whose length is nothing like the track
+        /// it asked for.
+        var durationMs: Int64? = nil
     }
 
     @Published var searchQuery: String = "" {
@@ -1328,6 +1332,55 @@ final class NativeShellViewModel: ObservableObject {
             i += batch
         }
         return found.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    // MARK: - Spotify import
+
+    /// Built lazily: it needs `self` for matching and creating, and holds no
+    /// state worth keeping when the sheet is closed.
+    lazy var spotifyImporter = SpotifyImporter(
+        matcher: { [weak self] track in
+            await self?.matchSpotifyTrack(track)
+        },
+        creator: { [weak self] name, description, videoIds in
+            await self?.createImportedPlaylist(name: name, description: description,
+                                               videoIds: videoIds) ?? false
+        })
+
+    @Published var isSpotifyImportVisible = false
+
+    func showSpotifyImport() {
+        spotifyImporter.reset()
+        isSpotifyImportVisible = true
+    }
+
+    func hideSpotifyImport() {
+        spotifyImporter.cancel()
+        isSpotifyImportVisible = false
+        Task { await loadPlaylists() }   // pick up whatever the import created
+    }
+
+    /// Same search the similar-tracks feature uses, plus a duration guard: a hit
+    /// whose length is far off is a live version or a compilation upload, not the
+    /// track we asked for.
+    private func matchSpotifyTrack(_ track: SpotifyTrack) async -> TrackSummary? {
+        guard let data = try? await client.search(query: track.searchQuery,
+                                                  params: SearchKind.song.filterParam),
+              let hit = SearchResultsParser.parse(data: data).first(where: { $0.kind == .song })
+        else { return nil }
+        guard SpotifyTrack.durationsAgree(spotifyMs: track.durationMs,
+                                          ytMs: hit.durationMs) else { return nil }
+        return TrackSummary(id: hit.id, title: hit.title, artist: hit.subtitle,
+                            duration: nil, thumbnailURL: hit.thumbnailURL)
+    }
+
+    private func createImportedPlaylist(name: String, description: String,
+                                        videoIds: [String]) async -> Bool {
+        guard auth.isAuthenticated else { return false }
+        let id = try? await client.createPlaylist(title: name, description: description,
+                                                 privacy: PlaylistPrivacy.privateListed.rawValue,
+                                                 videoIds: videoIds)
+        return id != nil
     }
 
     /// The full search hit, not just its id — we keep title/artist/thumbnail so
@@ -3172,7 +3225,8 @@ enum SearchResultsParser {
         let thumbs = ((renderer["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any])
             .flatMap { ($0["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]] }
         let thumbURL = thumbs?.last?["url"] as? String
-        return .init(id: id, kind: k, title: title, subtitle: subtitle, thumbnailURL: thumbURL)
+        return .init(id: id, kind: k, title: title, subtitle: subtitle, thumbnailURL: thumbURL,
+                     durationMs: k == .song ? TrackDuration.trailingDuration(in: subtitle) : nil)
     }
 
     private static func textInFlexColumn(_ columns: [[String: Any]], index: Int) -> String {

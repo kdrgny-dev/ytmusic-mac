@@ -86,6 +86,16 @@ struct NativeShellView: View {
                     .zIndex(31)
             }
 
+            if vm.isSpotifyImportVisible {
+                ZStack {
+                    Color.black.opacity(0.45).ignoresSafeArea()
+                        .onTapGesture { vm.hideSpotifyImport() }
+                    SpotifyImportView(vm: vm, importer: vm.spotifyImporter)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .zIndex(34)
+            }
+
             if let target = vm.deleteTarget {
                 DeleteConfirmOverlay(vm: vm, playlist: target)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -754,6 +764,10 @@ private struct Sidebar: View {
             }
             Button { vm.beginNewFolder() } label: {
                 Label(L10n.t("shell.folder.new"), systemImage: "folder.badge.plus")
+            }
+            Divider()
+            Button { vm.showSpotifyImport() } label: {
+                Label(L10n.t("spotify.menuItem"), systemImage: "arrow.down.circle")
             }
         } label: {
             Image(systemName: "plus")
