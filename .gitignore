@@ -7,3 +7,4 @@ DerivedData/
 Package.resolved
 site/YTMusic.dmg
 Sources/YTMusicMac/Similar/LastfmSecret.swift
+scripts/ytmdev.p12
