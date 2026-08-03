@@ -1,0 +1,51 @@
+{
+  "eyebrow": "A closer look",
+  "title": "Real screens, real polish",
+  "lead": "Every pixel is native SwiftUI over the YouTube Music engine — so your library, recommendations and playback stay exactly as you know them.",
+  "items": [
+    {
+      "tag": "Home",
+      "title": "Your recommendations, plus your own past",
+      "body": "YouTube's listen-again rows and today's hits sit under shelves built from your own play history — a weekly mix, a year ago today, the favourites you forgot. A clean, fast native grid with no web-page reflow.",
+      "shot": "/screenshots/shot-home.png",
+      "points": [
+        "A daily discovery set that rotates each morning",
+        "Hover-to-play on any card",
+        "Sidebar with folders for all your playlists"
+      ]
+    },
+    {
+      "tag": "Now Playing",
+      "title": "A now-playing screen that sets the mood",
+      "body": "Full-bleed album art with an ambient glow drawn from the cover, a big scrubber and all your transport controls — with lyrics one tap away.",
+      "shot": "/screenshots/shot-nowplaying.png",
+      "points": [
+        "Ambient color pulled from the artwork",
+        "Switch to the music video inline",
+        "Volume, shuffle & repeat at hand"
+      ]
+    },
+    {
+      "tag": "Lyrics",
+      "title": "Sing along, line by line",
+      "body": "Time-synced lyrics fetched straight through YouTube Music. The active line enlarges and centers as the song plays — and it seeks and pauses right along with you.",
+      "shot": "/screenshots/shot-lyrics.png",
+      "points": [
+        "Active line highlighted, in time with the music",
+        "Beside the artwork or in a slide-out panel",
+        "Full-screen lyric crawl when a track has no video"
+      ]
+    },
+    {
+      "tag": "Statistics",
+      "title": "The listening stats YouTube never shows you",
+      "body": "A Statistics tab keeps its own local history and turns it into the numbers Google hides — your top artists and tracks over a week, month, year or all time, plus a daily listening chart. It all stays on your Mac.",
+      "shot": "/screenshots/shot-stats.png",
+      "points": [
+        "Top artists & tracks, ranked with play counts",
+        "Daily chart, total time, distinct artists",
+        "Fully local & private — nothing leaves your Mac"
+      ]
+    }
+  ]
+}

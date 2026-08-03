@@ -43,14 +43,14 @@ echo "→ $CURRENT → $VERSION"
 #    never changes between releases, but rewrite it each time so an older
 #    checkout that still had the Vercel URL gets corrected.
 REPO="kdrgny-dev/ytmusic-mac"
-cat > site/version.json <<EOF
+cat > site/public/version.json <<EOF
 {
   "version": "$VERSION",
   "notes": "$NOTES",
   "dmg": "https://github.com/$REPO/releases/latest/download/YTMusic.dmg"
 }
 EOF
-echo "✓ site/version.json (v$VERSION)"
+echo "✓ site/public/version.json (v$VERSION)"
 
 # 4. Commit the version bump + manifest, tag, push.
 git commit -aqm "Release v$VERSION"

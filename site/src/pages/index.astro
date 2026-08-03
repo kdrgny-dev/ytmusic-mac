@@ -1,0 +1,243 @@
+---
+import '../styles/global.css';
+import Icon from '../components/Icon.astro';
+import site from '../../content/site.json';
+import spotlight from '../../content/spotlight.json';
+import features from '../../content/features.json';
+import screens from '../../content/screens.json';
+import shortcuts from '../../content/shortcuts.json';
+
+const np = site.nowPlaying;
+// Highlight the gradient words inside the hero headline lines.
+function grad(line: string) {
+  let out = line;
+  for (const w of site.hero.gradientWords) {
+    out = out.replace(w, `<span class="grad-text">${w}</span>`);
+  }
+  return out;
+}
+// First card spans two columns so the flagship feature leads the bento.
+const wideIndex = 0;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YTMusic for macOS — a native YouTube Music app</title>
+  <meta name="description" content={site.hero.sub} />
+  <meta property="og:title" content="YTMusic for macOS" />
+  <meta property="og:description" content={site.tagline} />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="/icon.png" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="bloom a"></span><span class="bloom b"></span><span class="bloom c"></span>
+  </div>
+
+  <nav class="nav" id="nav">
+    <div class="nav-in">
+      <a href="#top" class="brand"><img src="/icon.png" alt="" />{site.name}</a>
+      <div class="nav-links">
+        <a href="#features" class="hide-sm">Features</a>
+        <a href="#screens" class="hide-sm">Screens</a>
+        <a href="#shortcuts" class="hide-sm">Shortcuts</a>
+        <a href={site.download.source} class="hide-sm">GitHub</a>
+        <a href={site.download.url} class="cta">Download</a>
+      </div>
+    </div>
+  </nav>
+
+  <a id="top"></a>
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">{site.eyebrow}</span>
+        <h1>
+          <span set:html={grad(site.hero.line1)}></span><br />
+          <span set:html={grad(site.hero.line2)}></span><br />
+          <span set:html={grad(site.hero.line3)}></span>
+        </h1>
+        <p class="sub">{site.hero.sub}</p>
+        <div class="cta-row">
+          <a href={site.download.url} class="btn primary">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            {site.hero.primaryCta}
+          </a>
+          <a href={site.download.source} class="btn ghost">{site.hero.secondaryCta}</a>
+        </div>
+        <div class="meta-line">
+          {site.hero.meta.map((m, i) => (
+            <>{i > 0 && <span class="sep">·</span>}<span>{m}</span></>
+          ))}
+        </div>
+      </div>
+
+      <!-- signature: the animated now-playing card -->
+      <div class="np" aria-label="Now playing preview">
+        <div class="np-head">
+          <div class="np-dots"><i></i><i></i><i></i></div>
+          <span class="np-label">Now Playing</span>
+        </div>
+        <div class="np-body">
+          <div class="np-art">
+            <div class="eq" style="position:absolute;bottom:12px;left:12px;right:12px;justify-content:center">
+              {Array.from({ length: 9 }).map(() => <i></i>)}
+            </div>
+          </div>
+          <div class="np-meta">
+            <div class="np-title">{np.title}</div>
+            <div class="np-artist">{np.artist}</div>
+            <div class="eq" aria-hidden="true">{Array.from({ length: 9 }).map(() => <i></i>)}</div>
+          </div>
+        </div>
+        <div class="np-progress">
+          <div class="np-times"><span>{np.elapsed}</span><span>{np.total}</span></div>
+          <div class="np-track"><div class="np-fill"></div></div>
+        </div>
+        <div class="np-controls">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2v12H7zM11 12l8-6v12z" transform="scale(-1,1) translate(-24,0)"/></svg>
+          <span class="play"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M15 6h2v12h-2zM5 12l8-6v12z"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="stats reveal">
+        {site.stats.map((s) => (
+          <div class="stat">
+            <div class="value"><span class="grad-text">{s.value}</span></div>
+            <div class="label">{s.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </header>
+
+  <!-- spotlight: flagship feature -->
+  <section class="spot" id="spotlight">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">{spotlight.eyebrow}</span>
+        <h2>{spotlight.title}</h2>
+        <p>{spotlight.lead}</p>
+      </div>
+      <div class="spot-grid">
+        <div class="spot-steps reveal">
+          {spotlight.steps.map((st) => (
+            <div class="spot-step">
+              <div class="kicker">{st.kicker}</div>
+              <h3>{st.title}</h3>
+              <p>{st.body}</p>
+              {st.points.length > 0 && <ul>{st.points.map((pt) => <li>{pt}</li>)}</ul>}
+            </div>
+          ))}
+        </div>
+        <div class="spot-shot reveal"><img src={spotlight.shot} alt="Create similar playlist" loading="lazy" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- feature bento -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">{features.eyebrow}</span>
+        <h2>{features.title}</h2>
+        <p>{features.lead}</p>
+      </div>
+      <div class="bento">
+        {features.items.map((f, i) => (
+          <div class={`fcard reveal${i === wideIndex ? ' wide' : ''}`}>
+            <div class="ficon"><Icon name={f.icon} /></div>
+            <h3>{f.title}</h3>
+            <p>{f.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- screens -->
+  <section id="screens">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">{screens.eyebrow}</span>
+        <h2>{screens.title}</h2>
+        <p>{screens.lead}</p>
+      </div>
+      {screens.items.map((sc) => (
+        <div class="screen reveal">
+          <div class="screen-copy">
+            <span class="screen-tag">{sc.tag}</span>
+            <h3>{sc.title}</h3>
+            <p>{sc.body}</p>
+            <ul>{sc.points.map((pt) => <li>{pt}</li>)}</ul>
+          </div>
+          <div class="screen-shot"><img src={sc.shot} alt={sc.tag} loading="lazy" /></div>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- shortcuts -->
+  <section id="shortcuts">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">{shortcuts.eyebrow}</span>
+        <h2>{shortcuts.title}</h2>
+        <p>{shortcuts.lead}</p>
+      </div>
+      <div class="keys-grid reveal">
+        {shortcuts.items.map((k) => (
+          <div class="krow">
+            <span class="action">{k.action}</span>
+            <span class="kcaps">{k.keys.map((cap) => <span class="kcap">{cap}</span>)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- final CTA -->
+  <section class="final">
+    <div class="wrap reveal">
+      <h2>Give YouTube Music<br />a <span class="grad-text">real</span> Mac app.</h2>
+      <p>Free, open source, 5 MB. Media keys, native UI, radio, lyrics, scrobbling and more.</p>
+      <div class="cta-row" style="justify-content:center">
+        <a href={site.download.url} class="btn primary">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          {site.hero.primaryCta}
+        </a>
+        <a href={site.download.source} class="btn ghost">{site.hero.secondaryCta}</a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <a href="#top" class="brand"><img src="/icon.png" alt="" style="width:22px;height:22px;border-radius:6px" />{site.name}</a>
+      <span>· Not affiliated with Google or YouTube.</span>
+      <div class="foot-links">
+        <a href={site.download.source}>GitHub</a>
+        <a href={site.download.url}>Download</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.documentElement.classList.add('js');
+    const nav = document.getElementById('nav');
+    const onScroll = () => nav?.classList.toggle('scrolled', window.scrollY > 8);
+    onScroll();
+    addEventListener('scroll', onScroll, { passive: true });
+
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+  </script>
+</body>
+</html>

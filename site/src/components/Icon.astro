@@ -1,0 +1,23 @@
+---
+// Minimal line icons. One <path> set per name; stroke inherits currentColor.
+const { name } = Astro.props;
+const p: Record<string, string> = {
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/>',
+  keys: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9v6M12 9v6M17 9v6"/>',
+  layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M9 9h12"/>',
+  mini: '<rect x="4" y="8" width="16" height="9" rx="2"/><circle cx="8.5" cy="12.5" r="1.6"/><path d="M13 11h4M13 14h4"/>',
+  radio: '<circle cx="12" cy="13" r="3"/><path d="M16.5 6L8 9M18 10a8 8 0 010 6M6 10a8 8 0 000 6"/>',
+  spotify: '<circle cx="12" cy="12" r="9"/><path d="M8 10.5c2.7-.7 5.6-.4 8 .9M8.5 13.5c2-.5 4.2-.3 6 .7"/>',
+  scrobble: '<path d="M4 14a4 4 0 004 4c2.5 0 3.5-2 4.5-4S14 10 16 10a4 4 0 010 8"/>',
+  folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  memory: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18"/>',
+  lyrics: '<path d="M9 18V6l10-2v11"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="15" r="3"/>',
+  moon: '<path d="M20 14.5A8 8 0 019.5 4a7 7 0 100 14 8 8 0 0010.5-3.5z"/>',
+  crossfade: '<path d="M3 8h6l4 8h5M3 16h6l4-8h5"/>',
+  theme: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 000-18z"/>',
+  queue: '<path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 12v6l3-1.5z"/>',
+};
+const d = p[name] ?? p.sparkles;
+---
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={d}></svg>

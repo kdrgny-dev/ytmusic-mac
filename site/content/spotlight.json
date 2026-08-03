@@ -1,0 +1,24 @@
+{
+  "eyebrow": "New · nothing else does this",
+  "title": "Turn any song into a playlist",
+  "lead": "Right-click a track, pick “Create similar playlist,” and you get a real, saved playlist of songs like it — without switching apps, tabs or windows.",
+  "shot": "/screenshots/shot-similar.png",
+  "steps": [
+    {
+      "kicker": "One click",
+      "title": "Recommendations from Last.fm, matched on YouTube Music",
+      "body": "It reads Last.fm's community “similar tracks,” finds each one on YouTube Music, and builds the list — then saves it as a permanent playlist you can keep, play and sync everywhere.",
+      "points": [
+        "Name it and set public / unlisted / private up front",
+        "Live progress while it matches every track",
+        "A real saved playlist — not a throwaway radio queue"
+      ]
+    },
+    {
+      "kicker": "Saved, not lost",
+      "title": "In your sidebar the moment it's done",
+      "body": "The finished playlist appears in your library instantly — no page reload, no waiting for it to sync back. Keep it, rename it, share it, or build another from the next song stuck in your head.",
+      "points": []
+    }
+  ]
+}

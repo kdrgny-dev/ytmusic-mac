@@ -1,0 +1,11 @@
+{
+  "eyebrow": "Muscle memory",
+  "title": "Keyboard-first",
+  "lead": "Drive the whole thing without touching the mouse.",
+  "items": [
+    { "action": "Play / pause", "keys": ["Space"] },
+    { "action": "Seek back / forward 5s", "keys": ["←", "→"] },
+    { "action": "Next / previous track", "keys": ["⌘ →", "⌘ ←"] },
+    { "action": "Focus search", "keys": ["⌘ K"] }
+  ]
+}

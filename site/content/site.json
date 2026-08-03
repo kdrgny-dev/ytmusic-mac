@@ -1,0 +1,32 @@
+{
+  "name": "YTMusic",
+  "tagline": "YouTube Music, the way macOS deserves.",
+  "eyebrow": "Native macOS app · not a browser tab",
+  "hero": {
+    "line1": "YouTube Music,",
+    "line2": "the way macOS",
+    "line3": "deserves.",
+    "gradientWords": ["macOS", "deserves."],
+    "sub": "A fast, native shell around YouTube Music with the OS integrations Google never shipped — media keys, Now Playing, a mini player, synced lyrics, a full native UI, themes, crossfade, endless radio from your own listening, Last.fm scrobbling and Spotify import. A 5 MB app, not a 500 MB browser tab.",
+    "primaryCta": "Download for macOS",
+    "secondaryCta": "View source",
+    "meta": ["macOS 13 Ventura or newer", "Apple Silicon & Intel", "Free & open source (MIT)"]
+  },
+  "nowPlaying": {
+    "title": "Böyle Kahpedir Dünya",
+    "artist": "Gripin",
+    "elapsed": "1:24",
+    "total": "3:58",
+    "progress": 35
+  },
+  "download": {
+    "url": "https://github.com/kdrgny-dev/ytmusic-mac/releases/latest/download/YTMusic.dmg",
+    "source": "https://github.com/kdrgny-dev/ytmusic-mac"
+  },
+  "stats": [
+    { "value": "~5 MB", "label": "App size on disk" },
+    { "value": "<100 MB", "label": "Typical memory use" },
+    { "value": "0", "label": "Electron / Chromium bundled" },
+    { "value": "100%", "label": "Open source, MIT" }
+  ]
+}
