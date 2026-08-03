@@ -1,5 +1,5 @@
 {
-  "version": "0.7.4",
-  "notes": "Playlists can now be grouped into folders in the sidebar — drag one onto a folder or use Move to folder, and ungrouping never touches the playlists inside it. Last.fm scrobbling is here too: connect once in Settings and your listens are sent, queued locally so nothing is lost when you are offline or quit mid-track.",
+  "version": "0.7.5",
+  "notes": "Import your Spotify playlists into YouTube Music. Request your data from Spotify, then pick the exported files — every playlist you created or saved comes across, with a report of anything that didn't match.",
   "dmg": "https://github.com/kdrgny-dev/ytmusic-mac/releases/latest/download/YTMusic.dmg"
 }
