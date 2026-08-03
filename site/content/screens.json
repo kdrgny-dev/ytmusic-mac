@@ -37,6 +37,17 @@
       ]
     },
     {
+      "tag": "Spotify import",
+      "title": "Bring your Spotify library across",
+      "body": "Export your data from Spotify, pick the files, and every playlist you created or saved is matched on YouTube Music and rebuilt — with a report of anything that didn't line up. No account link, no API limits.",
+      "shot": "/screenshots/shot-home-1.png",
+      "points": [
+        "Every playlist, including the ones you only saved",
+        "Pick what to bring; nothing imported without you",
+        "Runs from Spotify's own export — no login, no quota"
+      ]
+    },
+    {
       "tag": "Statistics",
       "title": "The listening stats YouTube never shows you",
       "body": "A Statistics tab keeps its own local history and turns it into the numbers Google hides — your top artists and tracks over a week, month, year or all time, plus a daily listening chart. It all stays on your Mac.",

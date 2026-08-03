@@ -1,11 +1,40 @@
 {
   "eyebrow": "Muscle memory",
   "title": "Keyboard-first",
-  "lead": "Drive the whole thing without touching the mouse.",
-  "items": [
-    { "action": "Play / pause", "keys": ["Space"] },
-    { "action": "Seek back / forward 5s", "keys": ["←", "→"] },
-    { "action": "Next / previous track", "keys": ["⌘ →", "⌘ ←"] },
-    { "action": "Focus search", "keys": ["⌘ K"] }
+  "lead": "Drive the whole thing without touching the mouse — including two global shortcuts that work from any app.",
+  "groups": [
+    {
+      "name": "Playback",
+      "items": [
+        { "action": "Play / pause", "keys": ["⌘", "Space"] },
+        { "action": "Next / previous track", "keys": ["⌘", "→"] },
+        { "action": "Media keys", "keys": ["F7", "F8", "F9"] }
+      ]
+    },
+    {
+      "name": "Windows",
+      "items": [
+        { "action": "Show mini player", "keys": ["⌘", "⇧", "M"] },
+        { "action": "Show main window", "keys": ["⌘", "0"] },
+        { "action": "Hide window", "keys": ["⌘", "W"] },
+        { "action": "Settings", "keys": ["⌘", ","] }
+      ]
+    },
+    {
+      "name": "In the app",
+      "items": [
+        { "action": "Focus search", "keys": ["⌘", "K"] },
+        { "action": "Reload page", "keys": ["⌘", "R"] },
+        { "action": "Sign out & clear data", "keys": ["⌘", "⇧", "⌫"] },
+        { "action": "Quit", "keys": ["⌘", "Q"] }
+      ]
+    },
+    {
+      "name": "Global · from any app",
+      "items": [
+        { "action": "Focus search, bring forward", "keys": ["⌃", "⌥", "⌘", "K"] },
+        { "action": "Toggle mini player", "keys": ["⌃", "⌥", "⌘", "M"] }
+      ]
+    }
   ]
 }
